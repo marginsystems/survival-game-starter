@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Ember Watch Starter</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141c27'/%3E%3Cpath d='M16 5c4 5 7 9 7 14a7 7 0 1 1-14 0c0-3 1.5-6 3.5-8.5.5 2 1.5 3 2.5 3.5C14.5 11 15 8 16 5z' fill='%23f59e0b'/%3E%3Cpath d='M16 13c2 2.5 3.2 4.5 3.2 6.8a3.2 3.2 0 1 1-6.4 0c0-2.3 1.2-4.3 3.2-6.8z' fill='%23fef08a'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --accent: #f59e0b;
+        --accent-bright: #fbbf24;
+        --panel-bg: rgba(15, 21, 30, 0.72);
+        --panel-border: rgba(255, 214, 150, 0.22);
+        --text-main: #f8fafc;
+        --text-muted: #cbd5e1;
+      }
+
+      * {
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      html,
+      body {
+        width: 100vw;
+        height: 100dvh;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #141c27;
+        color: var(--text-main);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        touch-action: none;
+      }
+
+      #stage {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
+      }
+
+      #stage canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 14px 16px;
+        z-index: 10;
+        transition: opacity 0.25s ease;
+      }
+
+      .hud.hidden {
+        opacity: 0;
+      }
+
+      .hud-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+      }
+
+      .panel {
+        background: var(--panel-bg);
+        border: 1px solid var(--panel-border);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border-radius: 14px;
+        padding: 10px 13px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+        pointer-events: auto;
+      }
+
+      .vitals-panel {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 232px;
+      }
+
+      .dial-wrap {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        flex: 0 0 48px;
+        display: grid;
+        place-items: center;
+      }
+
+      .dial-svg {
+        position: absolute;
+        inset: 0;
+        transform: rotate(-90deg);
+      }
+
+      .dial-center {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        line-height: 1;
+      }
+
+      .dial-icon {
+        font-size: 14px;
+        line-height: 1;
+      }
+
+      .dial-day {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        color: var(--accent-bright);
+        margin-top: 2px;
+      }
+
+      .meters {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        flex: 1;
+        min-width: 150px;
+      }
+
+      .phase-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        margin-bottom: 1px;
+      }
+
+      .phase-badge {
+        color: var(--accent-bright);
+      }
+
+      .meter-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .meter-label {
+        width: 48px;
+        color: var(--text-muted);
+      }
+
+      .meter-track {
+        flex: 1;
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+
+      .meter-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.12s linear;
+      }
+
+      .fill-warmth {
+        background: linear-gradient(90deg, #f97316, #fbbf24);
+      }
+
+      .fill-fire {
+        background: linear-gradient(90deg, #ef4444, #f59e0b, #fde047);
+      }
+
+      .fill-health {
+        background: linear-gradient(90deg, #10b981, #34d399);
+      }
+
+      .meter-row.low .meter-label {
+        color: #fca5a5;
+      }
+
+      .meter-row.low .meter-track {
+        box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+      }
+
+      .right-stack {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .resources-panel {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .stat-chip {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .stat-chip small {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .score-val {
+        color: var(--accent-bright);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .icon-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid var(--panel-border);
+        background: var(--panel-bg);
+        color: var(--text-main);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        pointer-events: auto;
+        transition: background 0.15s ease, transform 0.1s ease;
+      }
+
+      .icon-btn:hover {
+        background: rgba(34, 44, 60, 0.9);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.95);
+      }
+
+      .hud-bottom {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 2px;
+      }
+
+      .toast {
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(15, 21, 30, 0.85);
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        color: #fde68a;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        opacity: 0;
+        transform: translateY(6px);
+        transition: opacity 0.22s ease, transform 0.22s ease;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .craft-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .craft-btn {
+        pointer-events: auto;
+        border: 1px solid var(--panel-border);
+        background: var(--panel-bg);
+        color: var(--text-main);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        opacity: 0.58;
+        transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+      }
+
+      .craft-btn.ready {
+        opacity: 1;
+        border-color: rgba(251, 191, 36, 0.72);
+        box-shadow: 0 0 14px rgba(245, 158, 11, 0.3);
+      }
+
+      .craft-btn.done {
+        display: none;
+      }
+
+      .craft-btn:active {
+        transform: scale(0.96);
+      }
+
+      .key-cap {
+        display: inline-grid;
+        place-items: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.15);
+        font-size: 10px;
+        font-weight: 800;
+        color: var(--accent-bright);
+      }
+
+      .hint-line {
+        font-size: 11px;
+        color: rgba(241, 245, 249, 0.78);
+        background: rgba(12, 18, 26, 0.52);
+        padding: 4px 12px;
+        border-radius: 999px;
+        letter-spacing: 0.02em;
+      }
+
+      /* Overlays */
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: radial-gradient(circle at 50% 45%, rgba(12, 17, 26, 0.15), rgba(9, 13, 22, 0.56));
+        transition: opacity 0.25s ease;
+      }
+
+      .overlay.hidden {
+        display: none;
+      }
+
+      .card {
+        width: min(420px, 92vw);
+        background: rgba(14, 20, 30, 0.8);
+        border: 1px solid rgba(251, 191, 36, 0.34);
+        border-radius: 20px;
+        padding: 24px 26px;
+        text-align: center;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #fde68a;
+        background: rgba(245, 158, 11, 0.2);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        margin-bottom: 10px;
+      }
+
+      .card h1,
+      .card h2 {
+        margin: 0 0 8px;
+        font-size: 28px;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+
+      .card p {
+        margin: 0 0 18px;
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+
+      .primary-btn {
+        appearance: none;
+        border: none;
+        border-radius: 12px;
+        padding: 12px 26px;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        color: #1c1306;
+        background: linear-gradient(135deg, var(--accent-bright), var(--accent));
+        cursor: pointer;
+        box-shadow: 0 8px 22px rgba(245, 158, 11, 0.38);
+        transition: transform 0.12s ease, filter 0.15s ease;
+      }
+
+      .primary-btn:hover {
+        filter: brightness(1.06);
+      }
+
+      .primary-btn:active {
+        transform: scale(0.97);
+      }
+
+      .sub-hint {
+        margin-top: 12px;
+        font-size: 11px;
+        color: rgba(203, 213, 225, 0.8);
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin: 0 0 18px;
+      }
+
+      .summary-cell {
+        background: rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        padding: 8px 6px;
+      }
+
+      .summary-cell strong {
+        display: block;
+        font-size: 18px;
+        color: var(--accent-bright);
+      }
+
+      .summary-cell span {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+      }
+
+      /* Touch controls */
+      .touch-controls {
+        position: fixed;
+        inset: auto 0 16px 0;
+        padding: 0 18px;
+        display: none;
+        justify-content: space-between;
+        align-items: flex-end;
+        pointer-events: none;
+        z-index: 15;
+      }
+
+      .touch-controls.active {
+        display: flex;
+      }
+
+      .stick-base {
+        width: 112px;
+        height: 112px;
+        border-radius: 50%;
+        background: rgba(15, 21, 30, 0.48);
+        border: 1px solid rgba(255, 214, 150, 0.35);
+        position: relative;
+        pointer-events: auto;
+      }
+
+      .stick-knob {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: rgba(251, 191, 36, 0.82);
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+
+      .touch-actions {
+        display: flex;
+        gap: 10px;
+        pointer-events: auto;
+      }
+
+      .touch-btn {
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        border: 1px solid rgba(251, 191, 36, 0.52);
+        background: rgba(15, 21, 30, 0.68);
+        color: #fef3c7;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        display: grid;
+        place-items: center;
+      }
+
+      @media (max-width: 720px) {
+        .hud {
+          padding: 10px;
+        }
+        .vitals-panel {
+          min-width: 184px;
+          padding: 8px 10px;
+          gap: 8px;
+        }
+        .hint-line {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="panel vitals-panel">
+          <div class="dial-wrap" title="Day / Night Cycle">
+            <svg class="dial-svg" viewBox="0 0 48 48" width="48" height="48">
+              <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4" />
+              <circle
+                id="dial-arc"
+                cx="24"
+                cy="24"
+                r="20"
+                fill="none"
+                stroke="#fbbf24"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-dasharray="125.66"
+                stroke-dashoffset="100"
+              />
+            </svg>
+            <div class="dial-center">
+              <span id="dial-icon" class="dial-icon">&#9728;</span>
+              <span id="dial-day" class="dial-day">D1</span>
+            </div>
+          </div>
+
+          <div class="meters">
+            <div class="phase-row">
+              <span id="day-label">Day 1</span>
+              <span id="phase-label" class="phase-badge">Afternoon</span>
+            </div>
+            <div id="row-warmth" class="meter-row">
+              <span class="meter-label">Warmth</span>
+              <div class="meter-track"><div id="bar-warmth" class="meter-fill fill-warmth" style="width: 96%"></div></div>
+            </div>
+            <div id="row-fire" class="meter-row">
+              <span class="meter-label">Fire</span>
+              <div class="meter-track"><div id="bar-fire" class="meter-fill fill-fire" style="width: 68%"></div></div>
+            </div>
+            <div id="row-health" class="meter-row">
+              <span class="meter-label">Health</span>
+              <div class="meter-track"><div id="bar-health" class="meter-fill fill-health" style="width: 100%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="right-stack">
+          <div class="panel resources-panel">
+            <div class="stat-chip" title="Score">
+              <small>Score</small>
+              <span id="score-val" class="score-val">0</span>
+            </div>
+            <div class="stat-chip" title="Wood">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d99b56" stroke-width="2.2">
+                <rect x="3" y="8" width="18" height="8" rx="3" />
+                <circle cx="7" cy="12" r="1.5" fill="#d99b56" />
+              </svg>
+              <span id="wood-val">4</span>
+            </div>
+            <div class="stat-chip" title="Ember Shards">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="#fbbf24">
+                <polygon points="12,2 19,11 12,22 5,11" />
+              </svg>
+              <span id="shards-val">0</span>
+            </div>
+          </div>
+
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle Mute" title="Mute (M)">
+            <svg id="icon-sound" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            </svg>
+          </button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause" title="Pause (P)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div id="toast" class="toast"></div>
+        <div class="craft-bar">
+          <button id="btn-craft-hearth" class="craft-btn" type="button">
+            <span class="key-cap">1</span>
+            <span id="label-hearth">Upgrade Hearth (3)</span>
+          </button>
+          <button id="btn-craft-torch" class="craft-btn" type="button">
+            <span class="key-cap">2</span>
+            <span>Craft Torch (3)</span>
+          </button>
+        </div>
+        <div class="hint-line">WASD / Arrows Move &middot; Space / E Gather &amp; Pulse &middot; F Stoke Fire &middot; 1 / 2 Craft</div>
+      </div>
+    </div>
+
+    <!-- Title Overlay -->
+    <div id="overlay-title" class="overlay">
+      <div class="card">
+        <span class="badge">3D Survival Starter</span>
+        <h1 id="title-heading">Ember Watch Starter</h1>
+        <p id="title-tagline">Gather timber and shards. Tend the hearth. Survive the cold night.</p>
+        <button id="btn-play" class="primary-btn" type="button">Light the Watch</button>
+        <div class="sub-hint">Click anywhere or press Enter / Space to begin</div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="overlay-pause" class="overlay hidden">
+      <div class="card">
+        <span class="badge">Paused</span>
+        <h2>Watch Paused</h2>
+        <p>The alpine wind holds its breath. Ready to return to the hearth?</p>
+        <button id="btn-resume" class="primary-btn" type="button">Resume</button>
+        <div class="sub-hint">Press P or Esc to resume &middot; R to restart</div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="overlay-gameover" class="overlay hidden">
+      <div class="card">
+        <span class="badge">Night Claimed the Clearing</span>
+        <h2 id="gameover-title">The Hearth Went Cold</h2>
+        <p id="gameover-desc">Keep timber stoked before dusk and unleash Ember Pulse when wisps close in.</p>
+        <div class="summary-grid">
+          <div class="summary-cell"><strong id="go-score">0</strong><span>Score</span></div>
+          <div class="summary-cell"><strong id="go-day">1</strong><span>Day</span></div>
+          <div class="summary-cell"><strong id="go-best">0</strong><span>Best</span></div>
+        </div>
+        <button id="btn-restart" class="primary-btn" type="button">Play Again</button>
+        <div class="sub-hint">Press R, Enter, or Space to restart</div>
+      </div>
+    </div>
+
+    <!-- Touch Controls -->
+    <div id="touch-controls" class="touch-controls">
+      <div id="stick-base" class="stick-base">
+        <div id="stick-knob" class="stick-knob"></div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-stoke" class="touch-btn" type="button">STOKE</button>
+        <button id="touch-action" class="touch-btn" type="button">PULSE</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

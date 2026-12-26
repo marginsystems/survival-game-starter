@@ -1,0 +1,8 @@
+{
+  "name": "Ember Watch Starter",
+  "tagline": "Gather timber and shards. Tend the hearth. Survive the cold night.",
+  "accentColor": "#f59e0b",
+  "dayLengthSec": 40,
+  "startingWood": 4,
+  "coldDrain": 4.2
+}

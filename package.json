@@ -1,0 +1,25 @@
+{
+  "name": "survival-game-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ember Watch Starter: stylized 3D Three.js survival game template with real-time day/night cycle, hearth tending, crafting, and shadow wisps.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node serve.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test .scratch/test-build/test/sim.test.js",
+    "settings": "node settings.mjs"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}
