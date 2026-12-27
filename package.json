@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "start": "node serve.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .scratch/test-build/test/sim.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test .scratch/test-build/test/sim.test.js .scratch/test-build/test/mobile-tier.test.js .scratch/test-build/test/lifecycle.test.js",
     "settings": "node settings.mjs"
   },
   "dependencies": {

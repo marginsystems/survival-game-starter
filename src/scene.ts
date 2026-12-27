@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { disposeThreeResources } from './lifecycle.js';
+import { RenderTier, clampPixelRatio, resolveRenderTier } from './mobile-tier.js';
 import { SimEvent, SimState } from './sim.js';
 import { ProceduralTextures, createProceduralTextures } from './textures.js';
 import { ResourceNode, WorldProp } from './world-gen.js';
@@ -125,6 +127,7 @@ interface EmberSpark {
 
 export class EmberScene {
   private readonly container: HTMLElement;
+  private readonly renderTier: RenderTier;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -187,19 +190,23 @@ export class EmberScene {
   private clockSec = 0;
   private shakeIntensity = 0;
   private currentSeed = -1;
+  private disposed = false;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, renderTier: RenderTier = resolveRenderTier()) {
     this.container = container;
+    this.renderTier = renderTier;
     this.textures = createProceduralTextures();
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: this.renderTier.antialias,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(
+      clampPixelRatio(window.devicePixelRatio, this.renderTier.maxPixelRatio)
+    );
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.renderTier.shadowMapType;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
@@ -289,7 +296,10 @@ export class EmberScene {
     this.sunLight = new THREE.DirectionalLight('#ffdfa3', 2.0);
     this.sunLight.position.set(16, 22, -14);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(
+      this.renderTier.shadowMapSize,
+      this.renderTier.shadowMapSize
+    );
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 70;
     const d = 22;
@@ -1066,6 +1076,7 @@ export class EmberScene {
   }
 
   applyEvents(events: readonly SimEvent[]): void {
+    if (this.disposed) return;
     for (const ev of events) {
       switch (ev.type) {
         case 'harvest':
@@ -1383,6 +1394,7 @@ export class EmberScene {
   }
 
   render(state: SimState, dt: number): void {
+    if (this.disposed) return;
     if (this.currentSeed !== state.seed) {
       this.rebuildWorld(state);
     }
@@ -1400,11 +1412,53 @@ export class EmberScene {
   }
 
   resize(): void {
+    if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(
+      clampPixelRatio(window.devicePixelRatio, this.renderTier.maxPixelRatio)
+    );
     this.renderer.setSize(w, h);
+  }
+
+  getCanvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  getRenderTier(): Readonly<RenderTier> {
+    return this.renderTier;
+  }
+
+  isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    disposeThreeResources({
+      scene: this.scene,
+      renderer: this.renderer,
+      extraGeometries: [this.particleGeo],
+      extraMaterials: this.burstMats.values(),
+      extraTextures: [
+        this.textures.groundMap,
+        this.textures.groundBump,
+        this.textures.barkMap,
+        this.textures.stoneMap,
+        this.textures.glowSprite,
+      ],
+    });
+
+    this.nodeVisuals.clear();
+    this.wispVisuals.clear();
+    this.particles.length = 0;
+    this.burstMats.clear();
+    this.embers.length = 0;
+    this.fireFlames.length = 0;
   }
 
   getRendererInfo(): string {

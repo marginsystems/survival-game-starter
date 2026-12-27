@@ -45,6 +45,7 @@ export class SoundEngine {
   private muted: boolean;
   private volume: number;
   private crackleCooldown = 0.6;
+  private disposed = false;
 
   constructor() {
     const prefs = readInitialAudioPrefs();
@@ -80,7 +81,7 @@ export class SoundEngine {
   }
 
   unlock(): void {
-    if (this.muted) return;
+    if (this.disposed || this.muted) return;
     if (!this.ctx) {
       const AudioCtor =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -93,6 +94,42 @@ export class SoundEngine {
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
+    }
+  }
+
+  suspend(): void {
+    if (this.disposed || !this.ctx || this.ctx.state !== 'running') return;
+    this.ctx.suspend().catch(() => {});
+  }
+
+  resume(): void {
+    if (this.disposed || this.muted || !this.ctx || this.ctx.state !== 'suspended') return;
+    this.ctx.resume().catch(() => {});
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    const ctx = this.ctx;
+    const masterGain = this.masterGain;
+    this.ctx = null;
+    this.masterGain = null;
+    this.noiseBuffer = null;
+
+    if (masterGain) {
+      try {
+        masterGain.disconnect();
+      } catch {
+        // Ignore disconnect errors on teardown
+      }
+    }
+
+    if (ctx && ctx.state !== 'closed') {
+      try {
+        void ctx.close().catch(() => {});
+      } catch {
+        // Ignore AudioContext close errors on teardown
+      }
     }
   }
 
@@ -156,7 +193,7 @@ export class SoundEngine {
   }
 
   updateAmbience(dt: number, active: boolean, fireRatio: number): void {
-    if (this.muted || !active || !this.ctx || this.ctx.state !== 'running' || fireRatio < 0.05) {
+    if (this.disposed || this.muted || !active || !this.ctx || this.ctx.state !== 'running' || fireRatio < 0.05) {
       return;
     }
     this.crackleCooldown -= dt;
@@ -167,7 +204,7 @@ export class SoundEngine {
   }
 
   playEvents(events: readonly SimEvent[]): void {
-    if (this.muted || !this.ctx || events.length === 0) return;
+    if (this.disposed || this.muted || !this.ctx || events.length === 0) return;
 
     for (const ev of events) {
       switch (ev.type) {

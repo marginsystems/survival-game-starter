@@ -16,6 +16,10 @@
     "src/config.ts",
     "src/world-gen.ts",
     "src/sim.ts",
-    "test/sim.test.ts"
+    "src/mobile-tier.ts",
+    "src/lifecycle.ts",
+    "test/sim.test.ts",
+    "test/mobile-tier.test.ts",
+    "test/lifecycle.test.ts"
   ]
 }

@@ -2,6 +2,7 @@ import rawGameConfig from '../game.json';
 import { SoundEngine } from './audio.js';
 import { parseConfig } from './config.js';
 import { HudController } from './hud.js';
+import { FrameLifecycle } from './lifecycle.js';
 import { EmberScene } from './scene.js';
 import {
   DebugSnapshot,
@@ -138,7 +139,7 @@ const PREVENT_DEFAULT_KEYS = new Set([
   ' ',
 ]);
 
-window.addEventListener('keydown', (e) => {
+const onKeyDown = (e: KeyboardEvent): void => {
   if (PREVENT_DEFAULT_KEYS.has(e.code) || PREVENT_DEFAULT_KEYS.has(e.key)) {
     e.preventDefault();
   }
@@ -192,27 +193,33 @@ window.addEventListener('keydown', (e) => {
       queuedCraftTorch = true;
     }
   }
-});
+};
 
-window.addEventListener('keyup', (e) => {
+const onKeyUp = (e: KeyboardEvent): void => {
   heldKeys.delete(e.code);
   heldKeys.delete(e.key.toLowerCase());
-});
+};
 
-window.addEventListener('blur', () => {
+const onBlur = (): void => {
   heldKeys.clear();
-});
+};
 
 // Clicking canvas directly during title also starts immediately
-stageEl.addEventListener('click', () => {
+const onStageClick = (): void => {
   if (state.mode === 'title') {
     handleStart();
   }
-});
+};
 
-window.addEventListener('resize', () => {
+const onResize = (): void => {
   scene.resize();
-});
+};
+
+window.addEventListener('keydown', onKeyDown);
+window.addEventListener('keyup', onKeyUp);
+window.addEventListener('blur', onBlur);
+stageEl.addEventListener('click', onStageClick);
+window.addEventListener('resize', onResize);
 
 function buildInput(): SimInput {
   let moveX = 0;
@@ -246,12 +253,7 @@ function buildInput(): SimInput {
   return input;
 }
 
-let lastFrameMs = performance.now();
-
-function tick(nowMs: number): void {
-  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
-  lastFrameMs = nowMs;
-
+function tick(dt: number): void {
   const input = buildInput();
   const events = stepSim(state, input, dt);
 
@@ -275,11 +277,40 @@ function tick(nowMs: number): void {
 
   scene.render(state, dt);
   hud.update(state, dt);
-
-  requestAnimationFrame(tick);
 }
 
-// Render live sunlit scene immediately on first frame
-scene.render(state, 0.016);
-hud.update(state, 0.016);
-requestAnimationFrame(tick);
+const lifecycle = new FrameLifecycle({
+  doc: document,
+  win: window,
+  canvas: scene.getCanvas(),
+  requestFrame: (cb) => window.requestAnimationFrame(cb),
+  cancelFrame: (id) => window.cancelAnimationFrame(id),
+  now: () => performance.now(),
+  onTick: (dt) => {
+    tick(dt);
+  },
+  onPause: () => {
+    heldKeys.clear();
+    sound.suspend();
+  },
+  onResume: () => {
+    sound.resume();
+  },
+  onDispose: () => {
+    heldKeys.clear();
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onBlur);
+    stageEl.removeEventListener('click', onStageClick);
+    window.removeEventListener('resize', onResize);
+    sound.dispose();
+    scene.dispose();
+  },
+});
+
+// Render live sunlit scene immediately on first frame when visible
+if (!document.hidden) {
+  scene.render(state, 0.016);
+  hud.update(state, 0.016);
+}
+lifecycle.start();
