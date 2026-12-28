@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
+  DEFAULT_PORTRAIT_MAX_FOV,
   DESKTOP_RENDER_TIER,
   MOBILE_RENDER_TIER,
   clampPixelRatio,
   isCoarsePointer,
+  resolveCameraFov,
   resolveRenderTier,
 } from '../src/mobile-tier.js';
 
@@ -154,4 +156,41 @@ test('clampPixelRatio enforces mobile and desktop pixel ratio caps safely', () =
   assert.equal(clampPixelRatio(0, 1.5), 1);
   assert.equal(clampPixelRatio(Number.NaN, 2), 1);
   assert.equal(clampPixelRatio(-2, 2), 1);
+});
+
+test('resolveCameraFov keeps landscape, square, and invalid aspects at baseFov unchanged', () => {
+  assert.equal(resolveCameraFov(45, 16 / 9), 45);
+  assert.equal(resolveCameraFov(45, 4 / 3), 45);
+  assert.equal(resolveCameraFov(45, 1.001), 45);
+  assert.equal(resolveCameraFov(45, 1), 45);
+
+  // Non-positive and non-finite aspects fall back safely to baseFov
+  assert.equal(resolveCameraFov(45, 0), 45);
+  assert.equal(resolveCameraFov(45, -0.5), 45);
+  assert.equal(resolveCameraFov(45, Number.NaN), 45);
+  assert.equal(resolveCameraFov(45, Number.POSITIVE_INFINITY), 45);
+  assert.equal(resolveCameraFov(45, Number.NEGATIVE_INFINITY), 45);
+});
+
+test('resolveCameraFov widens portrait vertical FOV smoothly and caps cleanly at 68 degrees', () => {
+  assert.equal(DEFAULT_PORTRAIT_MAX_FOV, 68);
+
+  const nearSquare = resolveCameraFov(45, 0.999);
+  assert.ok(nearSquare > 45 && nearSquare < 45.1, `Expected smooth continuity near 1, got ${nearSquare}`);
+
+  const fov90 = resolveCameraFov(45, 0.9);
+  const fov75 = resolveCameraFov(45, 0.75);
+  const fov65 = resolveCameraFov(45, 0.65);
+  const fovPhone = resolveCameraFov(45, 390 / 844);
+  const fovTall = resolveCameraFov(45, 0.3);
+
+  assert.ok(fov90 > 45 && fov90 < fov75, `Expected monotonic widening: ${fov90} vs ${fov75}`);
+  assert.ok(fov75 < fov65 && fov65 < 68, `Expected smooth ramp below cap: ${fov75}, ${fov65}`);
+  assert.equal(fovPhone, 68, 'Portrait phone aspect should cap cleanly at 68 degrees');
+  assert.equal(fovTall, 68, 'Ultra-tall aspect should stay capped at 68 degrees');
+
+  // Custom maxFov override is respected and never narrows below baseFov
+  assert.equal(resolveCameraFov(45, 390 / 844, 60), 60);
+  assert.ok(resolveCameraFov(45, 0.8, 60) < 60);
+  assert.equal(resolveCameraFov(70, 0.5, 68), 70);
 });

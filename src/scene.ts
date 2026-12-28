@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import { disposeThreeResources } from './lifecycle.js';
-import { RenderTier, clampPixelRatio, resolveRenderTier } from './mobile-tier.js';
+import { RenderTier, clampPixelRatio, resolveCameraFov, resolveRenderTier } from './mobile-tier.js';
 import { SimEvent, SimState } from './sim.js';
 import { ProceduralTextures, createProceduralTextures } from './textures.js';
 import { ResourceNode, WorldProp } from './world-gen.js';
+
+export { resolveCameraFov };
+
+const BASE_CAMERA_FOV = 45;
+
+function freezeStaticObject(obj: THREE.Object3D): void {
+  obj.updateMatrix();
+  obj.matrixAutoUpdate = false;
+}
+
+function freezeStaticSubtree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    freezeStaticObject(obj);
+  });
+}
 
 interface SkyKeyframe {
   t: number;
@@ -212,11 +227,17 @@ export class EmberScene {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
+    freezeStaticObject(this.scene);
     this.fog = new THREE.FogExp2('#82a095', 0.0175);
     this.scene.fog = this.fog;
 
     const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(45, aspect, 0.2, 160);
+    this.camera = new THREE.PerspectiveCamera(
+      resolveCameraFov(BASE_CAMERA_FOV, aspect),
+      aspect,
+      0.2,
+      160
+    );
     this.camera.position.set(0, 11.8, 13.8);
     this.camera.lookAt(0, 0.8, 0.4);
 
@@ -261,7 +282,9 @@ export class EmberScene {
         }
       `,
     });
-    this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    freezeStaticObject(skyMesh);
+    this.scene.add(skyMesh);
 
     // Twinkling starfield dome
     const starCount = 240;
@@ -287,6 +310,7 @@ export class EmberScene {
       fog: false,
     });
     this.starPoints = new THREE.Points(starGeo, this.starMaterial);
+    freezeStaticObject(this.starPoints);
     this.scene.add(this.starPoints);
 
     // Lighting
@@ -351,6 +375,7 @@ export class EmberScene {
     this.pulseRingMesh.visible = false;
     this.scene.add(this.pulseRingMesh);
 
+    freezeStaticObject(this.worldGroup);
     this.scene.add(this.worldGroup);
   }
 
@@ -384,6 +409,7 @@ export class EmberScene {
     });
     const ground = new THREE.Mesh(geo, mat);
     ground.receiveShadow = true;
+    freezeStaticObject(ground);
     this.scene.add(ground);
   }
 
@@ -422,6 +448,7 @@ export class EmberScene {
       group.add(peak);
     }
 
+    freezeStaticSubtree(group);
     this.scene.add(group);
   }
 
@@ -450,6 +477,7 @@ export class EmberScene {
       stone.rotation.set(i * 0.4, ang, i * 0.3);
       stone.castShadow = true;
       stone.receiveShadow = true;
+      freezeStaticObject(stone);
       hearthGroup.add(stone);
     }
 
@@ -463,6 +491,7 @@ export class EmberScene {
     });
     const coalMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.96, 0.16, 10), coalMat);
     coalMesh.position.y = 0.08;
+    freezeStaticObject(coalMesh);
     hearthGroup.add(coalMesh);
 
     // Crossed charred firewood logs
@@ -478,6 +507,7 @@ export class EmberScene {
       log.rotation.z = Math.PI / 2 - 0.18;
       log.rotation.y = ang;
       log.castShadow = true;
+      freezeStaticObject(log);
       hearthGroup.add(log);
     }
 
@@ -525,6 +555,7 @@ export class EmberScene {
       this.hearthTier2Group.add(pillar);
     }
     this.hearthTier2Group.visible = false;
+    freezeStaticSubtree(this.hearthTier2Group);
     hearthGroup.add(this.hearthTier2Group);
 
     // Hearth Tier 3 upgrade visuals: radiant outer ember arches
@@ -536,6 +567,7 @@ export class EmberScene {
     tier3Ring.position.y = 0.98;
     this.hearthTier3Group.add(tier3Ring);
     this.hearthTier3Group.visible = false;
+    freezeStaticSubtree(this.hearthTier3Group);
     hearthGroup.add(this.hearthTier3Group);
 
     // Warm ground glow decal right under the campfire
@@ -592,6 +624,7 @@ export class EmberScene {
       });
     }
 
+    freezeStaticObject(hearthGroup);
     this.scene.add(hearthGroup);
     return { coalMesh, safeRingMesh, fireGlowDecal };
   }
@@ -758,6 +791,7 @@ export class EmberScene {
       stump.position.y = 0.17;
       stump.castShadow = true;
       stump.receiveShadow = true;
+      freezeStaticObject(stump);
       root.add(stump);
     }
 
@@ -821,6 +855,7 @@ export class EmberScene {
     baseRock.scale.set(1.15, 0.72, 1.0);
     baseRock.castShadow = true;
     baseRock.receiveShadow = true;
+    freezeStaticObject(baseRock);
     root.add(baseRock);
 
     // Glowing faceted amber-teal crystal spires
@@ -1013,7 +1048,9 @@ export class EmberScene {
     this.wispVisuals.clear();
 
     for (const prop of state.props) {
-      this.worldGroup.add(this.buildPropMesh(prop));
+      const propObj = this.buildPropMesh(prop);
+      freezeStaticSubtree(propObj);
+      this.worldGroup.add(propObj);
     }
 
     for (const node of state.nodes) {
@@ -1021,6 +1058,7 @@ export class EmberScene {
         const built = this.buildPineVisual(node.scale, node.tint, true);
         built.root.position.set(node.x, 0, node.z);
         built.root.rotation.y = node.rotation;
+        freezeStaticObject(built.root);
         this.worldGroup.add(built.root);
         this.nodeVisuals.set(node.id, {
           node,
@@ -1033,6 +1071,7 @@ export class EmberScene {
         const built = this.buildCrystalVisual(node.scale, node.tint);
         built.root.position.set(node.x, 0, node.z);
         built.root.rotation.y = node.rotation;
+        freezeStaticObject(built.root);
         this.worldGroup.add(built.root);
         this.nodeVisuals.set(node.id, {
           node,
@@ -1415,7 +1454,9 @@ export class EmberScene {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = resolveCameraFov(BASE_CAMERA_FOV, aspect);
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(
       clampPixelRatio(window.devicePixelRatio, this.renderTier.maxPixelRatio)

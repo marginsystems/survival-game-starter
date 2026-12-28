@@ -1,5 +1,5 @@
 import { DayPhase, GameConfig, SIM_RULES } from './config.js';
-import { SimEvent, SimState, getNextHearthCost } from './sim.js';
+import { GameMode, SimEvent, SimState, getNextHearthCost } from './sim.js';
 
 export interface HudCallbacks {
   onStart: () => void;
@@ -59,6 +59,34 @@ export class HudController {
   private stickPointerId: number | null = null;
   private touchMoveX = 0;
   private touchMoveZ = 0;
+
+  // Dirty-check caches to avoid redundant DOM mutations on unchanged frames
+  private lastMode: GameMode | null = null;
+  private lastDialOffset: string | null = null;
+  private lastDialStroke: string | null = null;
+  private lastIsNight: boolean | null = null;
+  private lastDay: number | null = null;
+  private lastPhase: DayPhase | null = null;
+  private lastWarmthPct: number | null = null;
+  private lastFirePct: number | null = null;
+  private lastHealthPct: number | null = null;
+  private lastWarmthLow: boolean | null = null;
+  private lastFireLow: boolean | null = null;
+  private lastHealthLow: boolean | null = null;
+  private lastScore: number | null = null;
+  private lastWood: number | null = null;
+  private lastShards: number | null = null;
+  private lastHearthDone: boolean | null = null;
+  private lastHearthLabel: string | null = null;
+  private lastHearthReady: boolean | null = null;
+  private lastTorchDone: boolean | null = null;
+  private lastTorchReady: boolean | null = null;
+  private lastGoTitle: string | null = null;
+  private lastGoDesc: string | null = null;
+  private lastGoScore: number | null = null;
+  private lastGoDay: number | null = null;
+  private lastGoBest: number | null = null;
+  private lastMuted: boolean | null = null;
 
   constructor(config: GameConfig, callbacks: HudCallbacks) {
     document.documentElement.style.setProperty('--accent', config.accentColor);
@@ -203,83 +231,170 @@ export class HudController {
   }
 
   setMuted(muted: boolean): void {
+    if (muted === this.lastMuted) return;
+    this.lastMuted = muted;
     this.iconSound.innerHTML = muted
       ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'
       : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
   }
 
   update(state: SimState, dt: number): void {
-    const showHud = state.mode === 'playing' || state.mode === 'paused';
-    this.hudEl.classList.toggle('hidden', !showHud);
-    this.titleOverlay.classList.toggle('hidden', state.mode !== 'title');
-    this.pauseOverlay.classList.toggle('hidden', state.mode !== 'paused');
-    this.gameoverOverlay.classList.toggle('hidden', state.mode !== 'gameover');
+    if (state.mode !== this.lastMode) {
+      this.lastMode = state.mode;
+      const showHud = state.mode === 'playing' || state.mode === 'paused';
+      this.hudEl.classList.toggle('hidden', !showHud);
+      this.titleOverlay.classList.toggle('hidden', state.mode !== 'title');
+      this.pauseOverlay.classList.toggle('hidden', state.mode !== 'paused');
+      this.gameoverOverlay.classList.toggle('hidden', state.mode !== 'gameover');
+    }
 
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) {
+        this.toastTimer = 0;
         this.toastEl.classList.remove('show');
       }
     }
 
     // Day/night dial
-    const offset = DIAL_CIRCUMFERENCE * (1 - state.timeOfDay);
-    this.dialArc.style.strokeDashoffset = offset.toFixed(2);
+    const offsetStr = (DIAL_CIRCUMFERENCE * (1 - state.timeOfDay)).toFixed(2);
+    if (offsetStr !== this.lastDialOffset) {
+      this.lastDialOffset = offsetStr;
+      this.dialArc.style.strokeDashoffset = offsetStr;
+    }
+
     const isNight = state.phase === 'night';
-    this.dialArc.setAttribute('stroke', isNight ? '#818cf8' : state.phase === 'dusk' ? '#fb923c' : '#fbbf24');
-    this.dialIcon.innerHTML = isNight ? '&#9790;' : '&#9728;';
-    this.dialDay.textContent = `D${state.day}`;
-    this.dayLabel.textContent = `Day ${state.day}`;
-    this.phaseLabel.textContent = PHASE_NAMES[state.phase];
+    const dialStroke = isNight ? '#818cf8' : state.phase === 'dusk' ? '#fb923c' : '#fbbf24';
+    if (dialStroke !== this.lastDialStroke) {
+      this.lastDialStroke = dialStroke;
+      this.dialArc.setAttribute('stroke', dialStroke);
+    }
+
+    if (isNight !== this.lastIsNight) {
+      this.lastIsNight = isNight;
+      this.dialIcon.textContent = isNight ? '\u263E' : '\u2600';
+    }
+
+    if (state.day !== this.lastDay) {
+      this.lastDay = state.day;
+      this.dialDay.textContent = `D${state.day}`;
+      this.dayLabel.textContent = `Day ${state.day}`;
+    }
+
+    if (state.phase !== this.lastPhase) {
+      this.lastPhase = state.phase;
+      this.phaseLabel.textContent = PHASE_NAMES[state.phase];
+    }
 
     // Vitals bars
     const warmthPct = Math.round((state.player.warmth / state.player.maxWarmth) * 100);
+    if (warmthPct !== this.lastWarmthPct) {
+      this.lastWarmthPct = warmthPct;
+      this.barWarmth.style.width = `${warmthPct}%`;
+    }
+    const warmthLow = warmthPct <= 28;
+    if (warmthLow !== this.lastWarmthLow) {
+      this.lastWarmthLow = warmthLow;
+      this.rowWarmth.classList.toggle('low', warmthLow);
+    }
+
     const firePct = Math.round((state.fire.fuel / Math.max(1, state.fire.maxFuel)) * 100);
+    if (firePct !== this.lastFirePct) {
+      this.lastFirePct = firePct;
+      this.barFire.style.width = `${firePct}%`;
+    }
+    const fireLow = firePct <= 25;
+    if (fireLow !== this.lastFireLow) {
+      this.lastFireLow = fireLow;
+      this.rowFire.classList.toggle('low', fireLow);
+    }
+
     const healthPct = Math.round((state.player.health / state.player.maxHealth) * 100);
-
-    this.barWarmth.style.width = `${warmthPct}%`;
-    this.barFire.style.width = `${firePct}%`;
-    this.barHealth.style.width = `${healthPct}%`;
-
-    this.rowWarmth.classList.toggle('low', warmthPct <= 28);
-    this.rowFire.classList.toggle('low', firePct <= 25);
-    this.rowHealth.classList.toggle('low', healthPct <= 30);
+    if (healthPct !== this.lastHealthPct) {
+      this.lastHealthPct = healthPct;
+      this.barHealth.style.width = `${healthPct}%`;
+    }
+    const healthLow = healthPct <= 30;
+    if (healthLow !== this.lastHealthLow) {
+      this.lastHealthLow = healthLow;
+      this.rowHealth.classList.toggle('low', healthLow);
+    }
 
     // Score & inventory
-    this.scoreVal.textContent = String(state.score);
-    this.woodVal.textContent = String(state.player.wood);
-    this.shardsVal.textContent = String(state.player.shards);
+    if (state.score !== this.lastScore) {
+      this.lastScore = state.score;
+      this.scoreVal.textContent = String(state.score);
+    }
+    if (state.player.wood !== this.lastWood) {
+      this.lastWood = state.player.wood;
+      this.woodVal.textContent = String(state.player.wood);
+    }
+    if (state.player.shards !== this.lastShards) {
+      this.lastShards = state.player.shards;
+      this.shardsVal.textContent = String(state.player.shards);
+    }
 
     // Craft buttons
     const nextHearthCost = getNextHearthCost(state.fire.hearthLevel);
-    if (nextHearthCost === null) {
-      this.btnCraftHearth.classList.add('done');
-    } else {
-      this.btnCraftHearth.classList.remove('done');
-      this.labelHearth.textContent = `Hearth Lv.${state.fire.hearthLevel + 1} (${nextHearthCost})`;
+    const hearthDone = nextHearthCost === null;
+    if (hearthDone !== this.lastHearthDone) {
+      this.lastHearthDone = hearthDone;
+      this.btnCraftHearth.classList.toggle('done', hearthDone);
+    }
+    if (nextHearthCost !== null) {
+      const hearthLabel = `Hearth Lv.${state.fire.hearthLevel + 1} (${nextHearthCost})`;
+      if (hearthLabel !== this.lastHearthLabel) {
+        this.lastHearthLabel = hearthLabel;
+        this.labelHearth.textContent = hearthLabel;
+      }
       const canUpgrade = state.canCraftAtHearth && state.player.shards >= nextHearthCost;
-      this.btnCraftHearth.classList.toggle('ready', canUpgrade);
+      if (canUpgrade !== this.lastHearthReady) {
+        this.lastHearthReady = canUpgrade;
+        this.btnCraftHearth.classList.toggle('ready', canUpgrade);
+      }
     }
 
-    if (state.player.hasTorch) {
-      this.btnCraftTorch.classList.add('done');
-    } else {
-      this.btnCraftTorch.classList.remove('done');
+    const torchDone = state.player.hasTorch;
+    if (torchDone !== this.lastTorchDone) {
+      this.lastTorchDone = torchDone;
+      this.btnCraftTorch.classList.toggle('done', torchDone);
+    }
+    if (!torchDone) {
       const canTorch = state.canCraftAtHearth && state.player.shards >= SIM_RULES.torchShardCost;
-      this.btnCraftTorch.classList.toggle('ready', canTorch);
+      if (canTorch !== this.lastTorchReady) {
+        this.lastTorchReady = canTorch;
+        this.btnCraftTorch.classList.toggle('ready', canTorch);
+      }
     }
 
     // Game over stats
     if (state.mode === 'gameover') {
-      this.goTitle.textContent =
+      const goTitle =
         state.causeOfDeath === 'wisp' ? 'Overwhelmed by Wisps' : 'The Hearth Went Cold';
-      this.goDesc.textContent =
+      if (goTitle !== this.lastGoTitle) {
+        this.lastGoTitle = goTitle;
+        this.goTitle.textContent = goTitle;
+      }
+      const goDesc =
         state.causeOfDeath === 'wisp'
           ? 'Keep the campfire roaring and press Space / E for Ember Pulse when shadow wisps draw near.'
           : 'Return to the campfire ring before dusk drains your warmth, and stoke timber regularly.';
-      this.goScore.textContent = String(state.score);
-      this.goDay.textContent = String(state.day);
-      this.goBest.textContent = String(state.bestScore);
+      if (goDesc !== this.lastGoDesc) {
+        this.lastGoDesc = goDesc;
+        this.goDesc.textContent = goDesc;
+      }
+      if (state.score !== this.lastGoScore) {
+        this.lastGoScore = state.score;
+        this.goScore.textContent = String(state.score);
+      }
+      if (state.day !== this.lastGoDay) {
+        this.lastGoDay = state.day;
+        this.goDay.textContent = String(state.day);
+      }
+      if (state.bestScore !== this.lastGoBest) {
+        this.lastGoBest = state.bestScore;
+        this.goBest.textContent = String(state.bestScore);
+      }
     }
   }
 }
