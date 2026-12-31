@@ -377,7 +377,7 @@ export class HudController {
       }
       const goDesc =
         state.causeOfDeath === 'wisp'
-          ? 'Keep the campfire roaring and press Space / E for Ember Pulse when shadow wisps draw near.'
+          ? `Keep the campfire roaring and ${this.touchControls.classList.contains('active') ? 'tap PULSE' : 'press Space / E'} for Ember Pulse when shadow wisps draw near.`
           : 'Return to the campfire ring before dusk drains your warmth, and stoke timber regularly.';
       if (goDesc !== this.lastGoDesc) {
         this.lastGoDesc = goDesc;

@@ -512,6 +512,17 @@
         place-items: center;
       }
 
+      /* With the touch controls on, nothing names a key */
+      .fingers,
+      .touch-controls.active ~ .hud .key-cap,
+      .touch-controls.active ~ .hud .hint-line,
+      .touch-controls.active ~ .overlay .keys {
+        display: none;
+      }
+      .touch-controls.active ~ .overlay .fingers {
+        display: block;
+      }
+
       @media (max-width: 720px) {
         .hud {
           padding: 10px;
@@ -525,10 +536,38 @@
           display: none;
         }
       }
+
+      /* An upright phone: score and buttons get a row of their own, and the craft buttons stand above the stick */
+      @media (max-width: 560px) {
+        .hud-top {
+          flex-direction: column-reverse;
+          gap: 8px;
+        }
+        .right-stack {
+          width: 100%;
+        }
+        .resources-panel {
+          margin-right: auto;
+        }
+        .touch-controls.active ~ .hud .hud-bottom {
+          margin-bottom: 128px;
+        }
+      }
     </style>
   </head>
   <body>
     <div id="stage"></div>
+
+    <!-- Touch Controls -->
+    <div id="touch-controls" class="touch-controls">
+      <div id="stick-base" class="stick-base">
+        <div id="stick-knob" class="stick-knob"></div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-stoke" class="touch-btn" type="button">STOKE</button>
+        <button id="touch-action" class="touch-btn" type="button">PULSE</button>
+      </div>
+    </div>
 
     <div id="hud" class="hud hidden">
       <div class="hud-top">
@@ -634,7 +673,8 @@
         <h1 id="title-heading">Ember Watch Starter</h1>
         <p id="title-tagline">Gather timber and shards. Tend the hearth. Survive the cold night.</p>
         <button id="btn-play" class="primary-btn" type="button">Light the Watch</button>
-        <div class="sub-hint">Click anywhere or press Enter / Space to begin</div>
+        <div class="sub-hint keys">Click anywhere or press Enter / Space to begin</div>
+        <div class="sub-hint fingers">Tap anywhere to begin</div>
       </div>
     </div>
 
@@ -645,7 +685,7 @@
         <h2>Watch Paused</h2>
         <p>The alpine wind holds its breath. Ready to return to the hearth?</p>
         <button id="btn-resume" class="primary-btn" type="button">Resume</button>
-        <div class="sub-hint">Press P or Esc to resume &middot; R to restart</div>
+        <div class="sub-hint keys">Press P or Esc to resume &middot; R to restart</div>
       </div>
     </div>
 
@@ -661,18 +701,7 @@
           <div class="summary-cell"><strong id="go-best">0</strong><span>Best</span></div>
         </div>
         <button id="btn-restart" class="primary-btn" type="button">Play Again</button>
-        <div class="sub-hint">Press R, Enter, or Space to restart</div>
-      </div>
-    </div>
-
-    <!-- Touch Controls -->
-    <div id="touch-controls" class="touch-controls">
-      <div id="stick-base" class="stick-base">
-        <div id="stick-knob" class="stick-knob"></div>
-      </div>
-      <div class="touch-actions">
-        <button id="touch-stoke" class="touch-btn" type="button">STOKE</button>
-        <button id="touch-action" class="touch-btn" type="button">PULSE</button>
+        <div class="sub-hint keys">Press R, Enter, or Space to restart</div>
       </div>
     </div>
 
